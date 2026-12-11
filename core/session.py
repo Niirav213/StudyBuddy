@@ -1,7 +1,12 @@
+from concurrent.futures.interpreter import do_call
 import subprocess 
 import pathlib
 import time
 from blocker.hosts_editor import add_block_to_content, remove_block_from_content
+
+START_MARKER = "# STUDYBUDDY-BLOCK-START"
+END_MARKER = "# STUDYBUDDY-BLOCK-END"
+
 
 def run_previleged_helper(content: str, target_file_path = '/etc/hosts')-> int:
     combined_input = f"{content}\n{target_file_path}"
@@ -20,20 +25,44 @@ def run_previleged_helper(content: str, target_file_path = '/etc/hosts')-> int:
     except Exception as e:
         print(f"unexpected error happened: {e}")
         return -1
-    
-def start_focus_session(duration_minutes: int, domains: list, target_file_path:str):
+
+def apply_block(domains, target_file_path)-> int:
     try:
         with open(target_file_path, 'r') as f:
             current_content = f.read()
     except FileNotFoundError:
-        print("Error: Could not read content")
+        print("Error: could not read content")
         return
 
-    blocked_content = add_block_to_content(current_content, domains, '#start\n', '#end\n')
+    blocked_content = add_block_to_content(current_content, domains, START_MARKER, END_MARKER)
     exit_code = run_previleged_helper(blocked_content, target_file_path)
-
+    
     if exit_code != 0:
         print("failed to apply block (perhaps authentication was canclled). aborting.")
+    return exit_code
+
+def remove_block(target_file_path)-> int:
+    try:
+        with open(target_file_path, 'r') as f:
+            latest_content = f.read()
+        unblocked_content  = remove_block_from_content(latest_content,START_MARKER, END_MARKER)
+
+        cleanup_code = run_previleged_helper(unblocked_content, target_file_path)
+
+        if cleanup_code == 0:
+            print("domain unlocked successfully")
+        else:
+            print("failed to remove domain.")
+    except Exception as e:
+            print(f"error during cleanup {e}")
+    return cleanup_code
+
+def start_focus_session(duration_minutes: int, domains: list, target_file_path:str):
+
+    #apply block
+    if apply_block(domains, target_file_path) != 0:
+        print('aborting: block was not applied')
+        return
 
     try:
         print("focus session applied")
@@ -43,19 +72,10 @@ def start_focus_session(duration_minutes: int, domains: list, target_file_path:s
         print("\nsession interrupted by the user")
     finally:
         print("cleaning up")
-        try:
-            with open(target_file_path, 'r') as f:
-                latest_content = f.read()
-            unblocked_content  = remove_block_from_content(latest_content, '#start\n', '#end\n')
+        #remove_block:
+        if remove_block(target_file_path) != 0:
+            print("WARNING: block may still be active, check your host file")
 
-            cleanup_code = run_previleged_helper(unblocked_content, target_file_path)
-
-            if cleanup_code == 0:
-                print("domain unlocked successfully")
-            else:
-                print("failed to remove domain.")
-        except Exception as e:
-            print(f"error during cleanup {e}")
 
     
 

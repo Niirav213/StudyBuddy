@@ -1,6 +1,7 @@
 from PyQt6.QtWidgets import QApplication, QWidget, QPushButton , QVBoxLayout
 import sys
 from PyQt6.QtCore import QThread, QObject, pyqtSignal
+from PyQt6.QtGui import QCloseEvent
 import time
 
 
@@ -65,6 +66,13 @@ class mainWindow(QWidget):
         self.focus_worker = None
 
 
+    def closeEvent(self, event: QCloseEvent):
+        if self.focus_thread is not None and self.focus_thread.isRunning():
+            self.focus_worker.stop()
+            self.focus_thread.quit()
+
+            self.focus_thread.wait()
+        event.accept()
 
 #CLASS WHICH STARTS THE SESSION IN DIFFERENT THREAD THAN MAIN UI THREAD
 
